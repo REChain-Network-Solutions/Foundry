@@ -8,7 +8,7 @@ use crate::{
     },
     logging::LoggingManager,
     macros::node_info,
-    substrate_node::mining_engine::MiningEngine,
+    substrate_node::{cheats::CheatsManager, mining_engine::MiningEngine},
 };
 use alloy_eips::BlockId;
 use alloy_primitives::{Address, B256, U64, U256};
@@ -104,6 +104,7 @@ pub struct ApiServer {
     mining_engine: Arc<MiningEngine>,
     eth_rpc_client: EthRpcClient,
     wallet: Wallet,
+    cheats_manager: CheatsManager,
 }
 
 impl ApiServer {
@@ -154,6 +155,7 @@ impl ApiServer {
             logging_manager,
             mining_engine,
             eth_rpc_client,
+            cheats_manager: CheatsManager::default(),
             wallet: Wallet {
                 accounts: vec![
                     Account::from(subxt_signer::eth::dev::baltathar()),
@@ -220,6 +222,10 @@ impl ApiServer {
             }
             EthRequest::EthSendTransaction(request) => {
                 self.send_transaction(*request.clone()).await.to_rpc_result()
+            }
+            // -- Impersonation --
+            EthRequest::ImpersonateAccount(addr) => {
+                self.impersonate_account(H160::from_slice(addr.0.as_ref())).to_rpc_result()
             }
             _ => Err::<(), _>(Error::RpcUnimplemented).to_rpc_result(),
         };
@@ -495,13 +501,6 @@ impl ApiServer {
             return Err(Error::EthRpc(EthRpcError::InvalidTransaction));
         };
 
-        let account = self
-            .wallet
-            .accounts
-            .iter()
-            .find(|account| account.address() == from)
-            .ok_or(Error::EthRpc(EthRpcError::AccountNotFound(from)))?;
-
         if transaction.gas.is_none() {
             transaction.gas = Some(self.estimate_gas(transaction_req.clone(), None).await?);
         }
@@ -520,7 +519,27 @@ impl ApiServer {
         let tx = transaction
             .try_into_unsigned()
             .map_err(|_| Error::EthRpc(EthRpcError::InvalidTransaction))?;
-        let payload = account.sign_transaction(tx).signed_payload();
+
+        let payload = if self.cheats_manager.is_impersonated(from) {
+            let mut fake_signature = [0; 65];
+            fake_signature[12..32].copy_from_slice(from.as_bytes());
+            tx.with_signature(fake_signature).signed_payload()
+        } else {
+            let account = self
+                .wallet
+                .accounts
+                .iter()
+                .find(|account| account.address() == from)
+                .ok_or(Error::EthRpc(EthRpcError::AccountNotFound(from)))?;
+            account.sign_transaction(tx).signed_payload()
+        };
+
         self.send_raw_transaction(Bytes(payload)).await
+    }
+
+    fn impersonate_account(&self, addr: H160) -> Result<()> {
+        node_info!("anvil_impersonateAccount");
+        self.cheats_manager.impersonate(addr);
+        Ok(())
     }
 }
