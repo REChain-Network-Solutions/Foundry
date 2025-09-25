@@ -140,7 +140,7 @@ pub struct ReviveAuthorization(AuthorizationListEntry);
 
 impl From<&SignedAuthorization> for ReviveAuthorization {
     fn from(value: &SignedAuthorization) -> Self {
-        ReviveAuthorization(AuthorizationListEntry {
+        Self(AuthorizationListEntry {
             chain_id: primitive_types::U256::from_big_endian(&value.chain_id.to_be_bytes::<32>()),
             address: H160::from_slice(value.address.0.as_ref()),
             nonce: primitive_types::U256::from(value.nonce),
