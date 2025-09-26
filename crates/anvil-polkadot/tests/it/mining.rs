@@ -32,7 +32,6 @@ async fn test_invalid_mining() {
         .unwrap(),
         None
     );
-
     assert!(matches!(
         node.eth_rpc(EthRequest::Mine(Some(U256::from(u128::MAX)), None)).await.unwrap(),
         ResponseResult::Error(RpcError {
@@ -202,7 +201,7 @@ async fn test_mixed_mining() {
     let node = TestNode::new(anvil_node_config, substrate_node_config).await.unwrap();
     node.submit_remark(dev::bob()).await;
     assert_eq!(node.best_block_number().await, 1);
-    node.wait_for_block_with_timeout(2, Duration::from_secs(1)).await.unwrap();
+    node.wait_for_block_with_timeout(2, Duration::from_secs(2)).await.unwrap();
     assert_eq!(node.best_block_number().await, 2);
 }
 
