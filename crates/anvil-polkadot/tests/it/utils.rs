@@ -1,4 +1,7 @@
-use alloy_primitives::hex;
+use alloy_eips::BlockId;
+use alloy_primitives::{Address, U256, hex};
+use alloy_rpc_types::TransactionRequest;
+use alloy_serde::WithOtherFields;
 use anvil_core::eth::EthRequest;
 use anvil_polkadot::{
     api_server::{self, ApiHandle},
@@ -131,6 +134,42 @@ impl TestNode {
         key.extend_from_slice(&twox_128(pallet.as_bytes()));
         key.extend_from_slice(&twox_128(item.as_bytes()));
         StorageKey(key)
+    }
+
+    pub async fn get_eth_balance(&mut self, addr: Address, block_number: Option<u64>) -> U256 {
+        unwrap_response::<U256>(
+            self.eth_rpc(EthRequest::EthGetBalance(
+                addr,
+                block_number
+                    .map(|number| BlockId::Number(alloy_eips::BlockNumberOrTag::Number(number))),
+            ))
+            .await
+            .unwrap(),
+        )
+        .unwrap()
+    }
+
+    /// Execute an ethereum transfer transaction.
+    pub async fn eth_transfer(
+        &mut self,
+        from: Address,
+        to: Address,
+        amount: U256,
+        block_nr: u32,
+    ) -> H256 {
+        let tx_hash = unwrap_response::<H256>(
+            self.eth_rpc(EthRequest::EthSendTransaction(Box::new(WithOtherFields::new(
+                TransactionRequest::default().value(amount).from(from).to(to),
+            ))))
+            .await
+            .unwrap(),
+        )
+        .unwrap();
+        self.wait_for_block_with_timeout(block_nr, std::time::Duration::from_secs(5))
+            .await
+            .unwrap();
+
+        tx_hash
     }
 
     pub async fn state_get_storage(
