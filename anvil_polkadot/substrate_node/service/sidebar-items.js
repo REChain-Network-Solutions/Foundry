@@ -1,0 +1,1 @@
+window.SIDEBAR_ITEMS = {"fn":["new","spawn_rpc_server"],"struct":["Service"],"type":["Backend","FullClient","SelectChain","TransactionPoolHandle"]};
